@@ -24,6 +24,7 @@ const SESSION_LABELS = {
   mon: 'Monday Night Build',
   fri: 'Friday Night Build',
   sat: 'Saturday Build',
+  workshop6: '6-Week Workshop (6 Mondays: Jan 18 \u2013 Feb 22, 2027)',
 };
 const SLOT_LABELS = {
   main: '6:00–8:00pm',
@@ -51,19 +52,29 @@ exports.handler = async (event) => {
 
     // Stripe can deliver the same event more than once. If this booking was
     // already marked paid, don't email the parent a second time.
-    const { data: existing } = await supabase
+    const { data: existingRows } = await supabase
       .from('bookings')
       .select('status')
-      .eq('stripe_session_id', session.id)
-      .maybeSingle();
-    const alreadyPaid = !!existing && existing.status === 'paid';
+      .eq('stripe_session_id', session.id);
+    const alreadyPaid = !!existingRows && existingRows.length > 0 && existingRows.every((r) => r.status === 'paid');
 
-    const { data, error } = await supabase
+    // One Stripe payment can cover several children (one booking row each).
+    const { data: paidRows, error } = await supabase
       .from('bookings')
       .update({ status: 'paid' })
       .eq('stripe_session_id', session.id)
-      .select('name, age, email, phone, parent_name, session_key, slot, session_date, amount_cents')
-      .single();
+      .select('id, name, age, email, phone, parent_name, session_key, slot, session_date, amount_cents')
+      .order('id');
+    const data = paidRows && paidRows.length
+      ? {
+          ...paidRows[0],
+          children: paidRows.map((r) => r.name),
+          amount_cents: paidRows.reduce((s, r) => s + (r.amount_cents || 0), 0),
+        }
+      : null;
+    const childrenText = paidRows
+      ? paidRows.map((r) => `${r.name} (age ${r.age ?? '\u2014'})`).join(', ')
+      : '';
 
     if (error) {
       console.error('failed to mark booking paid', error);
@@ -75,10 +86,10 @@ exports.handler = async (event) => {
 
       // Notification email to you.
       await sendNotification({
-        subject: `New paid booking: ${data.name} — ${SESSION_LABELS[data.session_key] || data.session_key}`,
+        subject: `New paid booking: ${data.children.join(', ')} — ${SESSION_LABELS[data.session_key] || data.session_key}`,
         html: `
           <h2>New paid booking 🎉</h2>
-          <p><strong>${data.name}</strong> (age ${data.age ?? '—'}) is booked for:</p>
+          <p><strong>${childrenText}</strong> ${data.children.length > 1 ? 'are' : 'is'} booked for:</p>
           <p>${SESSION_LABELS[data.session_key] || data.session_key}<br>
              ${data.session_date} · ${SLOT_LABELS[data.slot] || data.slot}</p>
           <p><strong>Paid:</strong> $${amount}</p>
