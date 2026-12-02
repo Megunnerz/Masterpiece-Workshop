@@ -89,6 +89,23 @@
   .panel{background:var(--paper);border-radius:22px;max-width:760px;margin:36px auto 0;padding:32px;
     border:4px solid var(--walnut);box-shadow:8px 10px 0 rgba(61,35,20,.3);display:none;}
   .panel.show{display:block;}
+
+  /* 6-week workshop */
+  .ws-banner{text-align:center;margin:0 auto 28px;max-width:960px;}
+  .ws-banner .btn{width:100%;max-width:640px;}
+  .ws-overlay{position:fixed;inset:0;background:rgba(36,20,8,.6);display:none;align-items:flex-start;justify-content:center;padding:24px 14px;overflow-y:auto;z-index:1000;}
+  .ws-overlay.show{display:flex;}
+  .ws-box{position:relative;background:var(--paper);border:4px solid var(--walnut);border-radius:22px;max-width:620px;width:100%;padding:28px 24px;box-shadow:8px 10px 0 rgba(61,35,20,.35);margin:auto;}
+  .ws-close{position:absolute;top:8px;right:14px;background:none;border:none;font-size:2rem;line-height:1;cursor:pointer;color:var(--walnut);}
+  .ws-box h3{margin:0 0 12px;color:var(--violet-dark);font-size:1.5rem;padding-right:30px;}
+  .ws-details{list-style:none;margin:0 0 14px;padding:16px;background:#fdf3e0;border-radius:14px;font-weight:700;color:var(--walnut);line-height:1.9;}
+  .ws-spots{text-align:center;font-weight:700;color:var(--teal-dark);margin:6px 0 16px;min-height:1.3em;}
+  .ws-stepper{display:flex;align-items:center;gap:10px;}
+  .ws-stepper button{width:40px;height:40px;border-radius:10px;border:3px solid var(--walnut);background:var(--sunny);font-size:1.4rem;font-weight:800;cursor:pointer;color:var(--walnut);}
+  .ws-stepper input{width:80px;text-align:center;}
+  .ws-kid{margin-bottom:4px;}
+  .ws-msg{display:none;color:#fff;background:var(--coral);border-radius:12px;padding:12px;text-align:center;font-weight:700;margin-top:12px;}
+  @media(max-width:520px){.ws-box .row{grid-template-columns:1fr;gap:0;}}
   .panel h3{margin-top:0;color:var(--violet-dark);font-size:1.4rem;}
   .slot-toggle{display:flex;gap:12px;margin-bottom:18px;flex-wrap:wrap;}
   .slot-btn{flex:1;min-width:140px;padding:12px;border-radius:12px;border:3px solid var(--walnut);
@@ -218,6 +235,7 @@ nav.mainnav a.social-link svg{width:20px;height:20px;}
 <section id="classes">
   <h2 class="section-title">Pick your session</h2>
   <p class="section-sub">Booking now for November &amp; December 2026 · Small classes, only 10 spots each · Launch discount while it lasts.</p>
+  <div class="ws-banner"><button type="button" class="btn btn-coral btn-lg" id="wsOpen">🪵 6-Week Workshop · Starts Monday Jan 18</button></div>
   <div class="cards" id="cardGrid">
     <div class="card" data-key="mon">
       <div class="stripe" style="background:var(--teal)"></div>
@@ -603,5 +621,154 @@ nav.mainnav a.social-link svg{width:20px;height:20px;}
       btn.disabled = false; btn.textContent = 'Send message';
     }
   });
-</script></body>
+</script>
+<div id="wsModal" class="ws-overlay" role="dialog" aria-modal="true" aria-labelledby="wsTitle">
+  <div class="ws-box">
+    <button type="button" class="ws-close" id="wsClose" aria-label="Close">&times;</button>
+    <h3 id="wsTitle">6-Week Workshop</h3>
+    <ul class="ws-details">
+      <li>🗓 Starts <strong>Monday, January 18</strong> · 6 weeks (Jan 18 – Feb 22, 2027)</li>
+      <li>🕕 Once per week, every <strong>Monday night, 6:00–8:00pm</strong></li>
+      <li>👧 Max capacity of <strong>10 students</strong></li>
+      <li>📍 8648 US-82, Unit A-9, Brookston, TX</li>
+      <li>💵 $300 per child for all 6 sessions</li>
+    </ul>
+    <div class="ws-spots" id="wsSpots"></div>
+
+    <div class="field">
+      <label for="wsCount">Number of children</label>
+      <div class="ws-stepper">
+        <button type="button" id="wsMinus" aria-label="Fewer children">&minus;</button>
+        <input id="wsCount" type="number" min="1" value="1" inputmode="numeric">
+        <button type="button" id="wsPlus" aria-label="More children">+</button>
+      </div>
+    </div>
+    <div id="wsKids"></div>
+    <div class="field">
+      <label for="wsParent">Parent's full name</label>
+      <input id="wsParent" placeholder="Full name">
+    </div>
+    <div class="field">
+      <label for="wsEmail">Parent email</label>
+      <input id="wsEmail" type="email" placeholder="you@example.com">
+    </div>
+    <div class="field">
+      <label for="wsPhone">Parent phone number</label>
+      <input id="wsPhone" type="tel" placeholder="(555) 123-4567">
+    </div>
+
+    <div class="pay-box">
+      <h4>Reserve your spots</h4>
+      <div class="pay-total" id="wsTotal">$300</div>
+      <div class="pay-note">You'll pay securely on Stripe's checkout page. Seats are held for 15 minutes while you pay.</div>
+    </div>
+    <div class="submit-wrap">
+      <p class="fine-print">All funds are non-refundable. All purchases are final.</p>
+      <button type="button" class="btn btn-sunny btn-lg" id="wsPay">Pay $300 &amp; reserve my spot</button>
+    </div>
+    <div class="ws-msg" id="wsMsg"></div>
+  </div>
+</div>
+<script>
+(function(){
+  var WS_DATE = '2027-01-18', PRICE = 300, CAP_WS = 10;
+  var modal = document.getElementById('wsModal');
+  var countEl = document.getElementById('wsCount');
+  var kidsEl = document.getElementById('wsKids');
+  var spotsEl = document.getElementById('wsSpots');
+  var msgEl = document.getElementById('wsMsg');
+  var payBtn = document.getElementById('wsPay');
+  var spotsLeft = null;
+
+  function n(){ var x = parseInt(countEl.value, 10); return (isNaN(x) || x < 1) ? 1 : x; }
+  function showMsg(text){ msgEl.textContent = text; msgEl.style.display = 'block'; }
+  function clearMsg(){ msgEl.style.display = 'none'; }
+
+  function renderKids(){
+    var count = n();
+    var old = [];
+    kidsEl.querySelectorAll('.ws-kid').forEach(function(d){
+      old.push([d.querySelector('.ws-kn').value, d.querySelector('.ws-ka').value]);
+    });
+    kidsEl.innerHTML = '';
+    for (var i = 0; i < count; i++){
+      var d = document.createElement('div');
+      d.className = 'row ws-kid';
+      d.innerHTML = '<div class="field"><label>' + (count > 1 ? 'Child ' + (i + 1) + ' name' : "Builder's name") + '</label><input class="ws-kn" placeholder="First name"></div>' +
+                    '<div class="field"><label>Age</label><input class="ws-ka" type="number" min="1" placeholder="Age"></div>';
+      if (old[i]){ d.querySelector('.ws-kn').value = old[i][0]; d.querySelector('.ws-ka').value = old[i][1]; }
+      kidsEl.appendChild(d);
+    }
+    var total = PRICE * count;
+    document.getElementById('wsTotal').textContent = '$' + total + (count > 1 ? ' (' + count + ' x $' + PRICE + ')' : '');
+    payBtn.textContent = 'Pay $' + total + ' & reserve my spot';
+  }
+
+  function loadSpots(){
+    fetch('/.netlify/functions/availability?sessionKey=workshop6&slot=main&start=' + WS_DATE + '&end=' + WS_DATE)
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        var left = (d.spotsLeft && d.spotsLeft[WS_DATE] !== undefined) ? d.spotsLeft[WS_DATE] : CAP_WS;
+        spotsLeft = left;
+        spotsEl.textContent = left > 0 ? (left + ' of ' + CAP_WS + ' spots left') : 'This workshop is full';
+      })
+      .catch(function(){ spotsEl.textContent = ''; });
+  }
+
+  function open(){ modal.classList.add('show'); clearMsg(); renderKids(); loadSpots(); }
+  function close(){ modal.classList.remove('show'); }
+
+  document.getElementById('wsOpen').addEventListener('click', open);
+  document.getElementById('wsClose').addEventListener('click', close);
+  modal.addEventListener('click', function(e){ if (e.target === modal) close(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') close(); });
+  document.getElementById('wsMinus').addEventListener('click', function(){ countEl.value = Math.max(1, n() - 1); renderKids(); });
+  document.getElementById('wsPlus').addEventListener('click', function(){ countEl.value = n() + 1; renderKids(); });
+  countEl.addEventListener('input', function(){ if (countEl.value !== '') renderKids(); });
+
+  payBtn.addEventListener('click', function(){
+    clearMsg();
+    var kids = [];
+    var missing = false;
+    kidsEl.querySelectorAll('.ws-kid').forEach(function(d){
+      var name = d.querySelector('.ws-kn').value.trim();
+      var age = d.querySelector('.ws-ka').value;
+      if (!name) missing = true;
+      kids.push({ name: name, age: age ? Number(age) : null });
+    });
+    var parentName = document.getElementById('wsParent').value.trim();
+    var email = document.getElementById('wsEmail').value.trim();
+    var phone = document.getElementById('wsPhone').value.trim();
+    if (missing || !parentName || !email || !phone){
+      showMsg("Almost! Add every child's name, the parent's full name, a parent email, and a phone number.");
+      return;
+    }
+    if (spotsLeft !== null && kids.length > spotsLeft){
+      showMsg(spotsLeft === 0 ? 'Sorry, this workshop is full.' : 'Only ' + spotsLeft + ' spot(s) left - please lower the number of children.');
+      return;
+    }
+    payBtn.disabled = true;
+    payBtn.textContent = 'Taking you to secure checkout...';
+    fetch('/.netlify/functions/create-checkout-session', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ sessionKey: 'workshop6', slot: 'main', date: WS_DATE, children: kids, email: email, phone: phone, parentName: parentName })
+    }).then(function(res){
+      return res.json().then(function(data){ return { res: res, data: data }; });
+    }).then(function(o){
+      if (o.res.status === 409){
+        showMsg(o.data.error || 'Not enough spots left.');
+        payBtn.disabled = false; renderKids(); loadSpots();
+        return;
+      }
+      if (!o.res.ok || !o.data.url) throw new Error(o.data.error || 'Something went wrong');
+      window.location.href = o.data.url;
+    }).catch(function(err){
+      showMsg('Hmm, something went wrong: ' + err.message + '. Please try again.');
+      payBtn.disabled = false; renderKids();
+    });
+  });
+})();
+</script>
+</body>
 </html>
