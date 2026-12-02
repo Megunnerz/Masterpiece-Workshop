@@ -37,7 +37,8 @@
 
 <script>
   const SESSIONS = {
-    mon: 'Monday Night Build', fri: 'Friday Night Build', sat: 'Saturday Build'
+    mon: 'Monday Night Build', fri: 'Friday Night Build', sat: 'Saturday Build',
+    workshop6: '6-Week Workshop'
   };
   const SLOTS = { main: '6:00–8:00pm', am: '10:00am–12:00pm', pm: '4:00–6:00pm' };
 
@@ -50,7 +51,7 @@
       content.innerHTML = `
         <div class="icon">🎉</div>
         <h1>You're booked, ${data.name}!</h1>
-        <div class="detail">${SESSIONS[data.sessionKey]}<br>${data.date} · ${SLOTS[data.slot]}</div>
+        <div class="detail">${SESSIONS[data.sessionKey]}<br>${data.sessionKey === 'workshop6' ? 'Every Monday · Jan 18 – Feb 22, 2027 · 6:00–8:00pm' : data.date + ' · ' + SLOTS[data.slot]}</div>
         <p>A confirmation has been recorded — see you at the workbench!</p>
         <a class="home" href="/">Back to Masterpiece Workshop</a>`;
     } else if(status === 'pending'){
