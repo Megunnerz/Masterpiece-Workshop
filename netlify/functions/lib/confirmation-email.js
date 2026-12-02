@@ -8,6 +8,7 @@ const SESSION_LABELS = {
   mon: 'Monday Night Build',
   fri: 'Friday Night Build',
   sat: 'Saturday Build',
+  workshop6: '6-Week Workshop',
 };
 const SLOT_LABELS = {
   main: '6:00 – 8:00 pm',
@@ -44,14 +45,20 @@ function prettyDate(iso) {
 }
 
 function buildConfirmationEmail(b) {
-  const child = esc(b.name);
+  const isWorkshop = b.session_key === 'workshop6';
+  const kids = Array.isArray(b.children) && b.children.length ? b.children : [b.name];
+  const plural = kids.length > 1;
+  const childText = kids.join(', ');
+  const child = esc(childText);
   const parent = esc(b.parent_name || 'there');
-  const when = esc(prettyDate(b.session_date));
+  const when = esc(isWorkshop ? 'Every Monday, Jan 18 \u2013 Feb 22, 2027 (6 weeks)' : prettyDate(b.session_date));
   const time = esc(SLOT_LABELS[b.slot] || b.slot);
   const session = esc(SESSION_LABELS[b.session_key] || b.session_key);
   const amount = (Number(b.amount_cents || 0) / 100).toFixed(2);
 
-  const subject = `You're booked! ${b.name} · ${prettyDate(b.session_date)}`;
+  const subject = isWorkshop
+    ? `You're booked! 6-Week Workshop \u00b7 starts Mon, Jan 18`
+    : `You're booked! ${b.name} \u00b7 ${prettyDate(b.session_date)}`;
 
   const row = (label, value) => `
     <tr>
@@ -71,11 +78,11 @@ function buildConfirmationEmail(b) {
         </td></tr>
         <tr><td style="padding:26px 28px 8px 28px;color:#241408;font-size:16px;line-height:1.5;">
           <p style="margin:0 0 12px 0;">Hi ${parent},</p>
-          <p style="margin:0;">Thank you for booking! <strong>${child}</strong> has a spot in our kids woodworking class, and your payment was received. Here are all the details.</p>
+          <p style="margin:0;">Thank you for booking! <strong>${child}</strong> ${plural ? 'have spots' : 'has a spot'} in our kids woodworking ${isWorkshop ? 'workshop' : 'class'}, and your payment was received. Here are all the details.</p>
         </td></tr>
         <tr><td style="padding:8px 28px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #f1e3c3;border-bottom:2px solid #f1e3c3;">
-            ${row('Child', child)}
+            ${row(plural ? 'Children' : 'Child', child)}
             ${row('Class', session)}
             ${row('Date', when)}
             ${row('Time', time)}
@@ -105,11 +112,11 @@ function buildConfirmationEmail(b) {
   const text = [
     `Hi ${b.parent_name || 'there'},`,
     '',
-    `Thank you for booking! ${b.name} has a spot in our kids woodworking class, and your payment was received.`,
+    `Thank you for booking! ${childText} ${plural ? 'have spots' : 'has a spot'} in our kids woodworking ${isWorkshop ? 'workshop' : 'class'}, and your payment was received.`,
     '',
-    `Child: ${b.name}`,
+    `${plural ? 'Children' : 'Child'}: ${childText}`,
     `Class: ${SESSION_LABELS[b.session_key] || b.session_key}`,
-    `Date: ${prettyDate(b.session_date)}`,
+    `Date: ${isWorkshop ? 'Every Monday, Jan 18 \u2013 Feb 22, 2027 (6 weeks)' : prettyDate(b.session_date)}`,
     `Time: ${SLOT_LABELS[b.slot] || b.slot}`,
     `Location: ${LOCATION_LINES.join(', ')}`,
     `Amount paid: $${amount} USD`,
