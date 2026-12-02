@@ -25,6 +25,93 @@ const SLOT_LABELS = {
   pm: '4:00–6:00pm',
 };
 
+// ---- 6-Week Workshop (Mondays 6-8pm, Jan 18 - Feb 22, 2027, 10 seats total) ----
+// Each child takes one seat in the same 10-seat system as the regular classes.
+// A parent can book any number of children, limited only by seats remaining.
+const WORKSHOP = { key: 'workshop6', slot: 'main', date: '2027-01-18', priceCents: 30000 };
+
+async function releaseSeats(ids) {
+  if (!ids.length) return;
+  await supabase.from('bookings').update({ status: 'canceled' }).in('id', ids);
+}
+
+async function handleWorkshop(body, event) {
+  const { children, email, phone, parentName } = body;
+  if (!Array.isArray(children) || children.length < 1 || children.length > 50 || !email || !parentName) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'Missing required fields' }) };
+  }
+  const kids = children.map((c) => ({ name: String((c && c.name) || '').trim(), age: c && c.age ? Number(c.age) : null }));
+  if (kids.some((k) => !k.name)) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'Every child needs a name' }) };
+  }
+  const todayCT = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  if (todayCT > WORKSHOP.date) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'This workshop has already started' }) };
+  }
+
+  // Claim one seat per child. If we run out part-way, give the seats back.
+  const claimed = [];
+  for (const k of kids) {
+    const { data: rows, error } = await supabase.rpc('claim_slot', {
+      p_session_key: WORKSHOP.key,
+      p_slot: WORKSHOP.slot,
+      p_date: WORKSHOP.date,
+      p_name: k.name,
+      p_age: k.age,
+      p_email: email,
+      p_phone: phone || null,
+      p_parent_name: parentName || null,
+    });
+    if (error) {
+      console.error('claim_slot error (workshop)', error);
+      await releaseSeats(claimed);
+      return { statusCode: 500, body: JSON.stringify({ error: 'Could not reserve seats, try again' }) };
+    }
+    if (!rows || rows.length === 0) {
+      const left = claimed.length;
+      await releaseSeats(claimed);
+      return { statusCode: 409, body: JSON.stringify({ error: left === 0 ? 'The workshop is full' : 'Only ' + left + ' spot(s) left', spotsLeft: left }) };
+    }
+    claimed.push(rows[0].booking_id);
+  }
+
+  const siteUrl = process.env.SITE_URL || 'https://' + event.headers.host;
+  let checkoutSession;
+  try {
+    checkoutSession = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      customer_email: email,
+      line_items: [
+        {
+          price_data: {
+            currency: 'usd',
+            unit_amount: WORKSHOP.priceCents,
+            product_data: {
+              name: 'Masterpiece Workshop \u2014 6-Week Workshop',
+              description: 'Mondays 6:00\u20138:00pm \u00b7 Jan 18 \u2013 Feb 22, 2027 \u00b7 ' + kids.map((k) => k.name).join(', '),
+            },
+          },
+          quantity: kids.length,
+        },
+      ],
+      success_url: siteUrl + '/booking-confirmed.html?booking_id=' + claimed[0] + '&session_id={CHECKOUT_SESSION_ID}',
+      cancel_url: siteUrl + '/#classes',
+      metadata: { booking_id: String(claimed[0]), booking_ids: claimed.join(','), sessionKey: WORKSHOP.key, slot: WORKSHOP.slot, date: WORKSHOP.date },
+    });
+  } catch (e) {
+    console.error('stripe error (workshop)', e);
+    await releaseSeats(claimed);
+    return { statusCode: 500, body: JSON.stringify({ error: 'Payment setup failed, try again' }) };
+  }
+
+  await supabase
+    .from('bookings')
+    .update({ stripe_session_id: checkoutSession.id, amount_cents: WORKSHOP.priceCents })
+    .in('id', claimed);
+
+  return { statusCode: 200, body: JSON.stringify({ url: checkoutSession.url }) };
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, body: 'Method not allowed' };
@@ -38,6 +125,10 @@ exports.handler = async (event) => {
   }
 
   const { sessionKey, slot, date, name, age, email, phone, parentName } = body;
+
+  if (body.sessionKey === 'workshop6') {
+    return handleWorkshop(body, event);
+  }
 
   if (!sessionKey || !slot || !date || !name || !email) {
     return { statusCode: 400, body: JSON.stringify({ error: 'Missing required fields' }) };
